@@ -1,10 +1,10 @@
-from utilitypack.utility import rgb2bgr, hsv2rgb
+from utilitypack.util_ocv import ColorTr
 from .wtdistmeaspy_config_dell import *
 from shared import const as sharedconst
 import os
 
 reflist = [140, 180, 200, 225, 275, 350, 450]
-textcolor = 255 * rgb2bgr(hsv2rgb((0, 0, 1)))
+textcolor = 255 * ColorTr.rgb2bgr(ColorTr.hsv2rgb((0, 0, 1)))
 outputpos = (100, 500)
 
 plerrreq = 10
@@ -35,24 +35,27 @@ cnnresultthresh = 0.3
 plottingscale_rel_darkness = -2.5
 
 
-caliDbg = False
+caliDbg = True
 caliP = 1
 caliD = 0.05
-caliControlMul = 0.125  # for 30%
-# caliControlMul = 0.27  # for 20%
-delayEveryCali = 0.1
+# caliControlMul = 0.125  # for 30%
+caliControlMul = 0.27  # for 20%
+delayEveryCali = 0.05
 caliTableDetectionZoomRate = 1.0
 milDataErrorReq = 0.1
 milGridIntervalMin = 5
 autoCaliErr = 1.5
-lineFilterThresh = 0.5
+lineFilterThresh = 0.1
 nonlinearCaliStart = 0
-
 collectingSmallMap = True
-
+CompensateCalibrationTableMissedLine_IntervalEstimationRangeHalfWidth = 2
+LineDetectorKernelLength = 20
+LineDetectorKernelHalfWidth = 3  # ~= line interval
+# could be float, cuz its soft kernel. so actual value is precise, unlike "2*w+1" stuff
+LineDetectorLineHalfWidth = 1.5
 yellowmarkpath = r"./asset/wtdistmeaspy/yellowmarkBinary.png"
 
 datacoll_smallmappath = os.path.join(
     sharedconst.collectionPath, "wtdistmeaspy/smallMapCollection"
 )
-wtdmplogpath = os.path.join(sharedconst.collectionPath, "wtdistmeaspy/log/{}_{}")
+wtdmplogpath = "asset/wtdistmeaspy/log/{}_{}"

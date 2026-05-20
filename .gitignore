@@ -1,5 +1,6 @@
 .git/
 __pycache__/
+.vs
 #.vscode/
 #exp/
 output/
@@ -14,6 +15,7 @@ asset/autofreshmap/raws
 test/wtdmpocrtest/
 asset/collection
 asset/log
-asset/wtdistmeaspy/
+asset/wtdistmeaspy/log
 asset/statistics
 *.ignored
+macro_other_game/asset

@@ -12,19 +12,19 @@ class mGlock(WtUtilityModule):
 
         app = self.app
 
-        self.gl = gl = glockimpl.GLock()
+        gl = self.gl = glockimpl.Glock(app.threadpool, glockimpl.g3DutyCycle)
 
-        @app.Hotkey("Glock", self.keyConfig.HotKey_Glock)
-        def glSwitchBusiness():
-            if gl.isRunning():
-                app.bulletin.putup(BulletinBoard.Poster("glock stopping"))
-                gl.setOff()
-                app.bulletin.putup(BulletinBoard.Poster("glock stopped"))
-            else:
-                gl.setOn()
-                app.bulletin.putup(BulletinBoard.Poster("glock started"))
+        @app.Business()
+        def update():
+            gl.update()
+
+        app.HotkeyFullFunction(
+            "Glock3",
+            glockimpl.Glock.k_glock,
+            onKeyDown=lambda: gl.swEnable.on(),
+            onKeyUp=lambda: gl.swEnable.off(),
+        )
 
     def unload(self):
-        if self.gl:
-            self.gl.setOff()
+        self.gl = None
         return super().unload()

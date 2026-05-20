@@ -1,73 +1,77 @@
 from utilitypack.util_solid import *
+from utilitypack.util_np import *
+from utilitypack.util_ocv import *
+from utilitypack.util_windows import *
 from utilitypack.util_app import *
 from .globalsys_config import *
 from .queue4Bulletin import *
 import logging
 
 
-@Singleton
-class GSLogger:
+def init_root_logger(with_bulletin_handler=False):
+    root_logger = logging.getLogger()
+    root_logger.setLevel(loggingLevel)
+    format = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
 
-    def __init__(self):
-        EnsureDirectoryExists(logFilePath)
-        # Create a logger
-        logger = logging.getLogger(DefaultGlobalSysLoggerName)
-        logger.setLevel(loggingLevel)
+    h = logging.StreamHandler()
+    h.setFormatter(format)
+    root_logger.addHandler(h)
 
-        # Add the handler to the logger
-        bltHdl = BulletinHandler(logging.INFO)
-        fileHdl = logging.FileHandler(
-            os.path.join(logFilePath, f"{datetime.now().strftime('%Y-%m-%d')}.log")
-        )
-        fileHdl.setFormatter(logging.Formatter(loggingFormat))
-        for h in [
-            bltHdl,
-            fileHdl,
-        ]:
-            logger.addHandler(h)
+    EnsureDirectoryExists(logFilePath)
+    h = logging.FileHandler(
+        os.path.join(
+            logFilePath, f"{datetime.datetime.now().strftime('%Y-%m-%d')}.log"
+        ),
+        encoding="utf-8",
+    )
+    h.setFormatter(format)
+    root_logger.addHandler(h)
 
-        self.logger = logger
+    if with_bulletin_handler:
+        h = BulletinHandler(logging.INFO)
+        root_logger.addHandler(h)
 
-    @EasyWrapper
-    @staticmethod
-    def ExceptionLogged(f, execType=Exception):
-        execType = tuple(NormalizeIterableOrSingleArgToIterable(execType))
 
-        @functools.wraps(f)
-        def f2(*args, **kwargs):
-            try:
-                return f(*args, **kwargs)
-            except BaseException as err:
-                if isinstance(err, execType):
-                    GSLogger().logger.exception(err)
-                raise err
+@EasyWrapper
+@staticmethod
+def ExceptionLogged(f, logger: logging.Logger, execType=Exception):
+    execType = tuple(NormalizeIterableOrSingleArgToIterable(execType))
 
-        return f2
+    @functools.wraps(f)
+    def f2(*args, **kwargs):
+        try:
+            return f(*args, **kwargs)
+        except BaseException as err:
+            if isinstance(err, execType):
+                logger.error(f"{err}\n{traceback.format_exc()}")
+            raise err
+
+    return f2
 
 
 class HotKeyConfig:
-    HotKey_PlottingScaleLock = None
-    HotKey_DistMeasCali = None
-    HotKey_StartCali = None
-    HotKey_StopCali = None
-    HotKey_SetPlottingScale = None
-    HotKey_FreshPlottingScale = None
-    HotKey_SwitchTelescope = None
-    HotKey_SwitchTelescopeMti = None
-    HotKey_HoldLeftAndTell = None
-    HotKey_MoveMouse_Direction_Up = None
-    HotKey_MoveMouse_Direction_Left = None
-    HotKey_MoveMouse_Direction_Down = None
-    HotKey_MoveMouse_Direction_Right = None
-    HotKey_MoveMouse_AssistKey = None
-    HotKey_HoldCAndTell = None
-    HotKey_LaunchSeries = None
-    HotKey_RefreshWifi = None
-    HotKey_EagleEyeDataCollector = None
-    HotKey_EagleEyeOnClick = None
-    HotKey_Glock = None
-    HotKey_EngineManSwitch = None
-    HotKey_Reboot = None
+    HotKey_PlottingScaleLock: list[int] | int
+    HotKey_DistMeasCali: list[int] | int
+    HotKey_StartCali: list[int] | int
+    HotKey_StopCali: list[int] | int
+    HotKey_SetPlottingScale: list[int] | int
+    HotKey_FreshPlottingScale: list[int] | int
+    HotKey_SwitchTelescope: list[int] | int
+    HotKey_SwitchTelescopeMti: list[int] | int
+    HotKey_HoldLeftAndTell: list[int] | int
+    HotKey_MoveMouse_Direction_Up: list[int] | int
+    HotKey_MoveMouse_Direction_Left: list[int] | int
+    HotKey_MoveMouse_Direction_Down: list[int] | int
+    HotKey_MoveMouse_Direction_Right: list[int] | int
+    HotKey_MoveMouse_AssistKey: list[int] | int
+    HotKey_HoldCAndTell: list[int] | int
+    HotKey_LaunchSeries: list[int] | int
+    HotKey_SwitchWifi: list[int] | int
+    HotKey_EagleEyeDataCollector: list[int] | int
+    HotKey_EagleEyeOnClick: list[int] | int
+    HotKey_Glock: list[int] | int
+    HotKey_EngineManSwitch: list[int] | int
+    HotKey_Reboot: list[int] | int
 
 
 class WtUtilityModule:

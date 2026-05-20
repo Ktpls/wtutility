@@ -1,4 +1,7 @@
-from utilitypack.utility import *
+from utilitypack.util_solid import *
+from utilitypack.util_np import *
+from utilitypack.util_ocv import *
+from utilitypack.util_windows import *
 from .telescope_config import *
 import shared.globalsys as globalsys
 
@@ -55,7 +58,7 @@ availtransformation["detail"] = transformation_detailenh
 
 class Telescope(StoppableThread):
 
-    def __init__(self, pool: futures.ThreadPoolExecutor = None):
+    def __init__(self, pool: concurrent.futures.ThreadPoolExecutor = None):
         super().__init__(pool=pool)
         self.buf = None
 
@@ -101,7 +104,7 @@ class Telescope(StoppableThread):
 
 class MTI(StoppableThread):
 
-    def __init__(self, pool: futures.ThreadPoolExecutor = None):
+    def __init__(self, pool: concurrent.futures.ThreadPoolExecutor = None):
         # uimask = cv.imread(r"asset\opdar\UIMASK.png", cv.IMREAD_GRAYSCALE)
         uimask = None
         filterInterpolate = interpolate.interp1d(

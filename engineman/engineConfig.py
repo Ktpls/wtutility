@@ -1,5 +1,4 @@
 from .engineConfigInclude import *
-from .utilref import *
 
 """
 in game control setting
@@ -13,7 +12,7 @@ radiator, oilRadiator, propPitch
 class G55S(EasyEngineConfig):
     planeName = "g_55s"
     PP = 0.95
-    RAD = 0.80
+    RAD = 0.85
     OILRAD = EasyEngineConfig.ORAD_MAX
 
 
@@ -43,7 +42,7 @@ class I29(EasyEngineConfig):
 
 @HostedEngineConfig
 class P63A5(EasyEngineConfig):
-    planeName = ["p-63a-5_ussr", "p-63a-10"]
+    planeName = ["p-63a-5_ussr", "p-63a-10", "p-63c-5", "p-63c-5_france"]
     RAD = 0.4
 
 
@@ -107,7 +106,7 @@ class P47D(EasyEngineConfig):
 
 @HostedEngineConfig
 class M82Fn(EasyEngineConfig):
-    planeName = ["la-7b-20", "la-5fn", "i_185_m82"]
+    planeName = ["	7b-20", "la-5fn", "i_185_m82"]
     PP = 0.95
     RAD = 1.0
     OILRAD = EasyEngineConfig.ORAD_MAX
@@ -119,7 +118,12 @@ class M82Fn(EasyEngineConfig):
 
 @HostedEngineConfig
 class P51C(EasyEngineConfig):
-    planeName = ["p-51d-20-na_j26", "p-51c-10-nt", "p-51c-10_france" , "p-51c-11-nt_japan"]
+    planeName = [
+        "p-51d-20-na_j26",
+        "p-51c-10-nt",
+        "p-51c-10_france",
+        "p-51c-11-nt_japan",
+    ]
     PP = 1.0
     RAD = 1.0
     OILRAD = EasyEngineConfig.ORAD_MAX
@@ -153,7 +157,7 @@ class I153(EasyEngineConfig):
     ]
 
     def check(self, gauges: Gauges):
-        super().check()
+        super().check(gauges)
         MappingAxis(
             gauges.supercharger,
             gauges.propPitch,
@@ -241,7 +245,7 @@ class SpitfireMk24(EasyEngineConfig):
     RAD = 1.0
     ALTSC = [
         [None, 1],
-        [3750, 2],
+        [3550, 2],
     ]
 
 
@@ -285,7 +289,19 @@ class Bf109E(EasyEngineConfig):
 
 @HostedEngineConfig
 class A6M(EasyEngineConfig):
-    planeName = ["a6m2_zero_usa"]
+    planeName = ["a6m2_zero_usa", "a6m3_zero"]
+    RAD = 0.3
+    ORAD = 0.3
+    PP = 1.0
+    ALTSC = [
+        [None, 1],
+        [3000, 2],
+    ]
+
+
+@HostedEngineConfig
+class A6M2N(EasyEngineConfig):
+    planeName = ["a6m2_n_zero"]
     RAD = 0.3
     ORAD = 0.3
     PP = 1.0
@@ -297,6 +313,8 @@ class A6M(EasyEngineConfig):
     RAD = 0.3
     ORAD = 0.3
     PP = 1.0
+
+
 @HostedEngineConfig
 class F4U1(EasyEngineConfig):
     planeName = ["f4u-1a_japan"]
@@ -309,11 +327,26 @@ class F4U1(EasyEngineConfig):
         [5000, 3],
     ]
 
+
 @HostedEngineConfig
 class Bf109F4(EasyEngineConfig):
     planeName = ["bf-109f-4"]
     RAD = 1.0
     ORAD = EasyEngineConfig.ORAD_MAX
+
+
+@HostedEngineConfig
+class Fw190A1(EasyEngineConfig):
+    planeName = ["fw-190a-1"]
+    RAD = 1.0
+    ORAD = EasyEngineConfig.ORAD_MAX
+
+
+@HostedEngineConfig
+class Fw190A5U2(EasyEngineConfig):
+    planeName = ["fw-190a-5_u2"]
+    RAD = 1.0
+
 
 @HostedEngineConfig
 class Ki43(EasyEngineConfig):
@@ -323,4 +356,87 @@ class Ki43(EasyEngineConfig):
     ALTSC = [
         [None, 1],
         [3000, 2],
+    ]
+
+
+@HostedEngineConfig
+class Bv238(EasyEngineConfig):
+    planeName = ["bv-238"]
+    RAD = 1.0
+
+
+@HostedEngineConfig
+class SpitfireMk5(EasyEngineConfig):
+    planeName = ["spitfire_mk5b"]
+    PP = 0.88
+    RAD = 1.0
+    ALTSC = [
+        [None, 1],
+        [3000, 2],
+    ]
+
+
+@HostedEngineConfig
+class Ki61(EasyEngineConfig):
+    planeName = ["ki_61_1a_otsu_usa"]
+    PP = 0.95
+    RAD = 1.0
+    ORAD = EasyEngineConfig.ORAD_MAX
+
+
+@HostedEngineConfig
+class Xp55(EasyEngineConfig):
+    planeName = ["xp-55"]
+    RAD = 1.0
+
+
+@HostedEngineConfig
+class HurricaneMk4(EasyEngineConfig):
+    planeName = ["hurricane_mk4"]
+    RAD = 1.0
+    PP = 0.95
+    ALTSC = [
+        [None, 1],
+        [2500, 2],
+    ]
+
+
+@HostedEngineConfig
+class Ju288(EasyEngineConfig):
+    planeName = ["ju-288c"]
+    RAD = 1.0
+    ORAD = EasyEngineConfig.ORAD_MAX
+    PP = 0.95
+
+
+@HostedEngineConfig
+class Xp50(EasyEngineConfig):
+    planeName = ["xp-50"]
+    RAD = 1.0
+    ORAD = EasyEngineConfig.ORAD_MAX
+
+
+@HostedEngineConfig
+class F2G(EasyEngineConfig):
+    planeName = ["f2g-1"]
+    RAD = 1.0
+    ORAD = EasyEngineConfig.ORAD_MAX
+
+
+@HostedEngineConfig
+class Vb10(EasyEngineConfig):
+    planeName = ["vb_10c1"]
+    PP = 0.95
+    RAD = 0.4
+
+
+@HostedEngineConfig
+class Mb157(EasyEngineConfig):
+    planeName = ["mb_157"]
+    PP = 0.9
+    RAD = 1.0
+    ORAD = 1.0
+    ALTSC = [
+        [None, 1],
+        [2500, 2],
     ]

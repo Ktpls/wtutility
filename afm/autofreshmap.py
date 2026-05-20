@@ -1,40 +1,53 @@
 import sys
 import os
+from utilitypack.util_windows import *
+from utilitypack.util_winkey import *
+from utilitypack.util_wt import *
 
 sys.path.append(".")
 from os import system
-from .autofreshmap_implementation import *
+from . import autofreshmap_implementation as afmimpl
 import traceback
+import logging
+from shared.globalsys import *
+init_root_logger(with_bulletin_handler=False)
+logger = logging.getLogger(__name__)
 
 
-@GSLogger.ExceptionLogged()
+@ExceptionLogged(logger=logger)
 def main():
-    pool = futures.ThreadPoolExecutor()
+    pool = UTS_DEFAULT_THREAD_POOL
 
-    afm = freshAMap(pool=pool)
+    afm = afmimpl.freshAMap()
 
     try:
 
         def stopAfm():
-            afm.stop()
+            afm.mq.put(MessagedThread.Message(afmimpl.freshAMap.MessageType.stop))
 
-        hkm = HotkeyManager([HotkeyManager.hotkeytask(win32con.VK_F5, stopAfm)])
+        def acceptMap():
+            afm.mq.put(MessagedThread.Message(afmimpl.freshAMap.MessageType.acceptMap))
+
+        hkm = HotkeyManager(
+            [
+                HotkeyManager.hotkeytask(win32con.VK_F5, stopAfm),
+                HotkeyManager.hotkeytask([ord("A"), win32con.VK_F5], acceptMap),
+            ]
+        )
 
         fpsm = FpsManager(5)
         activeWindow(GetWtHwnd())
         mouse.mov(*(0, 0))
-        afm.go()
+        f = pool.submit(afmimpl.freshAMap.run, afm)
         # main loop
-        while True:
+        while not f.done():
             fpsm.WaitUntilNextFrame()
-            if not afm.isRunning():
-                break
-            hkm.doAllDecidedKey(hkm.decideAllHotKey(), printonerr=True)
-        if waitafterdone:
+            hkm.dispatchMessage()
+        if afmimpl.waitafterdone:
             os.system("pause")
     except Exception as err:
         traceback.print_exc()
         Rhythms.Error.play()
-        if throwerrinmain:
+        if afmimpl.throwerrinmain:
             raise err
         system("pause")

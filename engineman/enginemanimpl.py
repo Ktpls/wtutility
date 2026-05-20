@@ -1,4 +1,5 @@
-from utilitypack.utility import *
+from utilitypack.util_solid import *
+from utilitypack.util_wt import *
 from utilitypack.util_winkey import *
 from .engineConfigInclude import *
 from .engineConfig import *
@@ -9,6 +10,7 @@ from shared.globalsys import *
 """
 enabling engineman in high alt, one reads proper supercharger value with auto engine control on, so wont set it properly
 """
+logger = logging.getLogger(__name__)
 
 
 @Singleton
@@ -33,7 +35,7 @@ class DetachedEngineManStopSignal:
         call this on check point in time consuming works
         """
         if self.get():
-            GSLogger().logger.debug("throw On DetachedEngineManStopSignal")
+            logger.debug("throw On DetachedEngineManStopSignal")
             raise DetachedEngineManStopSignal.DetachedEngineManStopSignalCalledException()
 
     @EasyWrapper
@@ -194,7 +196,7 @@ class DiscreteCEAxis(ControlableEngineAxis):
         while True:
             DetachedEngineManStopSignal().throwOnIsSet()
             nowVal = self.get()
-            GSLogger().logger.debug(
+            logger.debug(
                 f"DiscreteCEAxis setting {self.__class__=} {nowVal=} {target=}"
             )
             if nowVal is None:
@@ -216,7 +218,7 @@ class ContiniousCEAxis(ControlableEngineAxis):
             holdTime = keyPressMiniumHoldingTime
 
         def issucc(prev, after):
-            GSLogger().logger.debug(
+            logger.debug(
                 f"ContiniousCEAxis turnUpIsSucc {self.__class__=} {(a:=(after > prev))=} {(b:=holdTime <= continousCeAxisMinSensitivity)=} {(c:=FloatEq(prev, self.valMax))=}"
             )
             return a or b or c
@@ -231,7 +233,7 @@ class ContiniousCEAxis(ControlableEngineAxis):
             holdTime = keyPressMiniumHoldingTime
 
         def issucc(prev, after):
-            GSLogger().logger.debug(
+            logger.debug(
                 f"ContiniousCEAxis turnDownIsSucc {self.__class__=}, {(a:=(after < prev))=} {(b:=holdTime <= continousCeAxisMinSensitivity)=} {(c:=FloatEq(prev, self.valMin))=}"
             )
             return a or b or c
@@ -266,23 +268,23 @@ SwitchManualEngineControl = WtFunctionalKey(
 
 def SolutionOfRadiatorOilRadiatorPropPitch(yourself: ContiniousCEAxis):
     def enableManEngCtrl_ManAxisCtrl():
-        GSLogger().logger.debug("Solution enableManEngCtrl_ManAxisCtrl doing")
+        logger.debug("Solution enableManEngCtrl_ManAxisCtrl doing")
         SwitchManualEngineControl.press()
         PreciseSleep(0.5)
         yourself.switchManualControl()
 
     def disableManEngCtrl_ManAxisCtrl():
-        GSLogger().logger.debug("Solution disableManEngCtrl_ManAxisCtrl doing")
+        logger.debug("Solution disableManEngCtrl_ManAxisCtrl doing")
         yourself.switchManualControl()
         PreciseSleep(0.5)
         SwitchManualEngineControl.press()
 
     def switchAxisManualControl():
-        GSLogger().logger.debug("Solution switchAxisManualControl doing")
+        logger.debug("Solution switchAxisManualControl doing")
         yourself.switchManualControl()
 
     def switchManualEngineControl():
-        GSLogger().logger.debug("Solution switchManualEngineControl doing")
+        logger.debug("Solution switchManualEngineControl doing")
         SwitchManualEngineControl.press()
 
     return [
@@ -549,14 +551,13 @@ class EngineMan:
                     raise err
                 else:
                     print(err)
-                    GSLogger().logger.error(err)
+                    logger.error(err)
                     traceback.print_exc()
                     raise err
 
     def setService(self, planeName):
         if self.planeName == planeName or (
-            planeName in self.services
-            and self.serviceClass == self.services[planeName]
+            planeName in self.services and self.serviceClass == self.services[planeName]
         ):
             pass
         else:
@@ -576,14 +577,12 @@ class EngineMan:
                 time.perf_counter() - self.lastCheckTime
                 > self.services[planeName].checkRate
             ):
-                GSLogger().logger.debug(
-                    f"engineman service doing checking, {planeName=}"
-                )
+                logger.debug(f"engineman service doing checking, {planeName=}")
                 self.serviceDoCheck()
 
 
 class DetachedEngineMan(StoppableThread):
-    def __init__(self, pool: futures.ThreadPoolExecutor = None) -> None:
+    def __init__(self, pool: concurrent.futures.ThreadPoolExecutor = None) -> None:
         super().__init__(
             StoppableSomewhat.StrategyRunOnRunning.stop_and_rerun,
             StoppableSomewhat.StrategyError.print_error,

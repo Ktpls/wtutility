@@ -1,14 +1,17 @@
 from utilitypack.util_solid import StoppableSomewhat
-from utilitypack.utility import *
+from utilitypack.cold.util_solid import LongDelay
 from utilitypack.util_winkey import *
 from shared.globalsys import *
 import matplotlib.pyplot as plt
-from .autofreshmap_configmap_importref import *
+from .map_config.map_config_header import *
 from .autofreshmap_config import *
+
+logger = logging.getLogger(__name__)
 
 MapSize = [648, 648]
 
 dataCollector = DataCollector(mapAutoCollectionPath)
+perfStat = perf_statistic()
 
 
 def signName2Path(name):
@@ -26,31 +29,67 @@ class StateSign(enum.Enum):
 
 if resolution == "m1920x1080r1920x1080":
     # res1920x1080,uiscale75%
+    ScreenResolution = [1080, 1920]
     standardMapSection = [286, 216, 934, 864]
     RenderResolutionZoomRate = 1.0
 elif resolution == "m1920x1080r1280x720":
     # 1280x720,75%
+    ScreenResolution = [1080, 1920]
     standardMapSection = [292, 218, 934, 861]
     RenderResolutionZoomRate = 1.5  # 1920/1280
 else:
     raise NotImplementedError("unknown resolution")
 
+
+@dataclasses.dataclass
+class SignDetectorParam:
+    path: str
+    thresh: float = SignDetectorDefaultThresh
+    mask: str = None
+    zoomRate: float = None
+    screenPreproc: typing.Callable[[np.ndarray], np.ndarray] = None
+
+
 stateDetectorInfo = {
-    StateSign.hanger: {
-        "path": signName2Path("hanger"),
-    },
-    StateSign.MissionCanceled: {
-        "path": signName2Path("MissionCanceled"),
-    },
-    StateSign.LoadingMap: {
-        "path": signName2Path("LoadingMap"),
-    },
-    StateSign.OK: {"path": signName2Path("OK"), "thresh": 0.195},
-    StateSign.Statistics: {"path": signName2Path("Statistics")},
-    StateSign.WarthunderMark: {
-        "path": signName2Path("WarthunderMark"),
-        "zoomRate": RenderResolutionZoomRate,
-    },
+    StateSign.hanger: SignDetectorParam(
+        path="hanger",
+        screenPreproc=lambda scr: scr[
+            :100, ScreenResolution[1] // 2 - 200 : ScreenResolution[1] // 2 + 200, :
+        ],
+    ),
+    StateSign.MissionCanceled: SignDetectorParam(
+        path="MissionCanceled",
+        screenPreproc=lambda scr: scr[
+            ScreenResolution[0] * 3 // 4 :,
+            ScreenResolution[1] // 2 - 200 : ScreenResolution[1] // 2 + 200,
+            ::,
+        ],
+    ),
+    StateSign.LoadingMap: SignDetectorParam(
+        path="LoadingMap",
+        screenPreproc=lambda scr: scr[
+            : ScreenResolution[0] // 2,
+            ScreenResolution[1] // 2 : ScreenResolution[1] * 3 // 4,
+            :,
+        ],
+    ),
+    StateSign.OK: SignDetectorParam(
+        path="OK",
+        thresh=0.195,
+        screenPreproc=lambda scr: scr[
+            ScreenResolution[0] // 4 : ScreenResolution[1] * 3 // 4,
+            ScreenResolution[1] // 4 : ScreenResolution[1] * 3 // 4,
+            :,
+        ],
+    ),
+    StateSign.Statistics: SignDetectorParam(path="Statistics"),
+    StateSign.WarthunderMark: SignDetectorParam(
+        path="WarthunderMark",
+        zoomRate=RenderResolutionZoomRate,
+        screenPreproc=lambda scr: scr[
+            :100, ScreenResolution[1] // 2 - 200 : ScreenResolution[1] // 2 + 200, :
+        ],
+    ),
 }
 
 
@@ -146,7 +185,7 @@ class MapImgComparator:
 
     def detect(self, mscr, specifiedThresh=None):
         s = self.matchSign_Z_ABSDIFF_NORMED(mscr)
-        GSLogger().logger.debug(f"{self.path} detecting: s={s}")
+        logger.debug(f"{self.path} detecting: s={s}")
         thresh = Coalesce(specifiedThresh, self.thresh)
         return s < thresh
 
@@ -158,14 +197,20 @@ def threshedmatchtemplate(src, temp, mask, simu):
     matchresult = 1 - matchresult
     minval, maxval, minloc, maxloc = cv.minMaxLoc(matchresult)
     # print(minval)
-    GSLogger().logger.debug(
-        f"threshedmatchtemplate(): minval={minval}, simuthresh={simu}"
-    )
+    logger.debug(f"threshedmatchtemplate(): minval={minval}, simuthresh={simu}")
     return minloc if minval <= simu else None
 
 
 class UnlocatedFullScreenImgMatcher:
-    def __init__(self, path, thresh=None, mask=None, zoomRate=None):
+
+    def __init__(
+        self,
+        path,
+        thresh=None,
+        mask=None,
+        zoomRate=None,
+        screenPreproc: typing.Callable[[np.ndarray], np.ndarray] = None,
+    ):
         path = assetpath2realpath(path)
         m = cv.imread(path)
         if m.size == 0:
@@ -174,6 +219,7 @@ class UnlocatedFullScreenImgMatcher:
             m = cv.resize(m, None, fx=zoomRate, fy=zoomRate)
         self.m = m
         self.thresh = thresh  # optional thresh, for dynamic specified, if needed
+        self.screenPreproc = screenPreproc
 
         # for dbg output
         self.path = path
@@ -187,10 +233,10 @@ class UnlocatedFullScreenImgMatcher:
 
     def find(self, mscr, specifiedThresh=None):
         thresh = Coalesce(specifiedThresh, self.thresh)
+        if self.screenPreproc:
+            mscr = self.screenPreproc(mscr)
         ret = threshedmatchtemplate(mscr, self.m, self.mask, thresh)
-        GSLogger().logger.debug(
-            f"{self.path} UnlocatedFullScreenImgMatcher detecting, ret={ret}"
-        )
+        logger.debug(f"{self.path} UnlocatedFullScreenImgMatcher detecting, ret={ret}")
         return ret
 
     def detect(self, mscr, specifiedThresh=None):
@@ -203,11 +249,6 @@ class detector:
 
     def detect(self, mscr):
         pass
-
-
-class signdetector(UnlocatedFullScreenImgMatcher):
-    def __init__(self, path, thresh=0.27, mask=None, zoomRate=None):
-        super().__init__(path, thresh, mask, zoomRate)
 
 
 def segmentIconRed(m):
@@ -270,26 +311,53 @@ def zoompointimg(m):
     )
 
 
-Asset4PointDetection_Template = {
-    t: zoompointimg(
-        cv.imread(assetpath2realpath(signName2Path(t))).astype(np.float32) / 255
-    )
-    for t in ["A", "B", "C", "redA", "redB", "blueA", "blueB"]
+class ZoneDetectorMask:
+    def __init__(self, mask_name: str):
+        self.mask = zoompointimg(
+            cv.imread(assetpath2realpath(signName2Path(mask_name))).astype(np.float32)
+            / 255
+        )[:, :, 0]
+
+
+class ZoneDetector:
+    def __init__(self, map_name: str, mask: ZoneDetectorMask):
+        self.map_name = map_name
+        self.template = zoompointimg(
+            cv.imread(assetpath2realpath(signName2Path(map_name))).astype(np.float32)
+            / 255
+        )
+        self.mask = mask
+
+
+Asset4PointDetection_Pointmask = ZoneDetectorMask("zonemask")
+Asset4PointDetection_RoundPointMask = ZoneDetectorMask("roundZoneMask")
+
+_SetAsset4PointDetection_Template: set[ZoneDetector] = {
+    ZoneDetector(map_name="A", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="B", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="C", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="redA", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="redB", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="blueA", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="blueB", mask=Asset4PointDetection_Pointmask),
+    ZoneDetector(map_name="roundA", mask=Asset4PointDetection_RoundPointMask),
 }
-Asset4PointDetection_Pointmask = zoompointimg(
-    cv.imread(assetpath2realpath(signName2Path("zonemask"))).astype(np.float32) / 255
-)[:, :, 0]
+Asset4PointDetection_Template: dict[str, ZoneDetector] = Stream(
+    _SetAsset4PointDetection_Template
+).to_dict(lambda d: d.map_name, lambda d: d)
 
 
-class MapDetectorImpled(detector, MapDetector):
-    def __init__(self, para: MapDetector):
-        super().__init__(para)
+class MapDetectorImpled(detector):
+    def __init__(self, name: str, param: MapDetector):
         """
         the so called path is actually map name, by which mapname2assetpath is needed
         after that assetpath2realpath will be done in matcher
         """
-        if para.map is not None:
-            map = NormalizeIterableOrSingleArgToIterable(para.map)
+        self.name = name
+        self.map = param.map
+        self.foo = param.foo
+        if self.map is not None:
+            map = NormalizeIterableOrSingleArgToIterable(self.map)
             map = [mapname2assetpath(mr) for mr in map]
             self.mtc = [
                 MapImgComparator(mr, standardMapMatchThreshold, None) for mr in map
@@ -297,23 +365,23 @@ class MapDetectorImpled(detector, MapDetector):
         else:
             self.mtc = []
 
-        self.foo = compile(para.foo, "", "exec")
+        self.foo = compile(self.foo, "", "exec")
 
     def detect(self, mscr, mscrpreproced):
 
         def detectMapShape(mtcid=0, thresh=None):
             ret = self.mtc[mtcid].detect(mscrpreproced, thresh)
-            GSLogger().logger.debug(f"MapShapeResult={ret}")
+            logger.debug(f"MapShapeResult={ret}")
             return ret
 
         def distance(a, b):
             err = np.sqrt(((a - b) ** 2).sum())
-            GSLogger().logger.debug(f"dist={err}")
+            logger.debug(f"dist={err}")
             return err
 
         def detectSpawn():
             center = getMapSpawnCenter(mscr)
-            GSLogger().logger.debug(f"spawn={center}")
+            logger.debug(f"spawn={center}")
             return center
 
         def spawnAround(point, err=None):
@@ -329,8 +397,8 @@ class MapDetectorImpled(detector, MapDetector):
             result = [
                 threshedmatchtemplate(
                     mscr,
-                    Asset4PointDetection_Template[t],
-                    Asset4PointDetection_Pointmask,
+                    Asset4PointDetection_Template[t].template,
+                    Asset4PointDetection_Template[t].mask.mask,
                     detectpointsimilarity,
                 )
                 for t in ptype
@@ -359,52 +427,143 @@ class MapDetectorImpled(detector, MapDetector):
             retVal = val
 
         try:
-            exec(self.foo)
+            exec(
+                self.foo,
+                globals={
+                    "ret": ret,
+                    "detectMapShape": detectMapShape,
+                    "distance": distance,
+                    "detectSpawn": detectSpawn,
+                    "spawnAround": spawnAround,
+                    "selectPoint": selectPoint,
+                    "singlePoint": singlePoint,
+                    "selectBattleMode": selectBattleMode,
+                },
+            )
             if retVal is None:
                 raise ValueError("nothing returned")
             return retVal
         except Exception as e:
-            traceback.print_exc()
-            raise e
+            logger.error(f"{e}\n{traceback.format_exc()}")
+            raise
+
+
+class MapAcceptorImpl:
+    def __init__(self, param: MapAcceptorParam):
+        self.param = param
+        self.whitelistedmap = self._LgetMapDetectorParam(self.param.whitelistedmap)
+        self.blacklistedmap = self._LgetMapDetectorParam(self.param.blacklistedmap)
+
+    def _LgetMapDetectorParam(self, lm: list[str]):
+        return (
+            Stream(lm)
+            .distinct()
+            .to_dict(
+                lambda n: n,
+                lambda n: MapDetectorImpled(
+                    name=n,
+                    param=(
+                        self.param.specialmapdetectors[n]
+                        if n in self.param.specialmapdetectors
+                        else MapDetector(map=n, foo="ret(detectMapShape())")
+                    ),
+                ),
+            )
+        )
+
+    def accept(self, mscr):
+        loadingscreenProced = MapImgComparator.imagepreprocess(mscr)
+        for n, det in self.whitelistedmap.items():
+            if det.detect(mscr, loadingscreenProced):
+                logger.debug(f"good map {n}")
+                return True
+        for n, det in self.blacklistedmap.items():
+            if det.detect(mscr, loadingscreenProced):
+                logger.debug(f"bad map {n}")
+                return False
+        if (
+            self.param.onnodetectorhit
+            == MapAcceptorParam.BehaviorOnNoDetectorHit.Accept
+        ):
+            logger.debug(f"accept on no hit")
+            return True
+        else:
+            logger.debug(f"reject on no hit")
+            return False
+
+    def parallel_accept(self, mscr):
+        loadingscreenProced = MapImgComparator.imagepreprocess(mscr)
+
+        pool = concurrent.futures.ThreadPoolExecutor()
+
+        def det_wrap_with_blackwhite(det: MapDetectorImpled, retOnHit: bool):
+            def new_f():
+                if det.detect(mscr, loadingscreenProced):
+                    if retOnHit == True:
+                        logger.debug(f"good map {det.name}")
+                    else:
+                        logger.debug(f"bad map {det.name}")
+                    return retOnHit
+                else:
+                    None
+
+            return new_f
+
+        lfuture = [
+            *(
+                pool.submit(det_wrap_with_blackwhite(det, True))
+                for det in self.whitelistedmap.values()
+            ),
+            *(
+                pool.submit(det_wrap_with_blackwhite(det, False))
+                for det in self.blacklistedmap.values()
+            ),
+        ]
+        return_val = None
+        while lfuture:
+            done, not_done = concurrent.futures.wait(
+                lfuture, return_when=concurrent.futures.FIRST_COMPLETED
+            )
+            for future in done:
+                try:
+                    if (r := future.result()) != None:
+                        # 取消所有剩余任务
+                        for f in not_done:
+                            f.cancel()
+                        return_val = True if r else False
+                except Exception:
+                    pass
+                lfuture.remove(future)
+            if return_val != None:
+                break
+        pool.shutdown(wait=False, cancel_futures=True)
+        if return_val != None:
+            return return_val
+        else:
+            if (
+                self.param.onnodetectorhit
+                == MapAcceptorParam.BehaviorOnNoDetectorHit.Accept
+            ):
+                logger.debug(f"accept on no hit")
+                return True
+            else:
+                logger.debug(f"reject on no hit")
+                return False
 
 
 class AfmAsset:
     def __init__(self, configModuleLike):
-        try:
-            whitelistedmap = configModuleLike.whitelistedmap
-        except AttributeError:
-            # not defined
-            whitelistedmap = list()
-        try:
-            blacklistedmap = configModuleLike.blacklistedmap
-        except AttributeError:
-            blacklistedmap = list()
-        try:
-            specialmapdetectors = configModuleLike.specialmapdetectors
-        except AttributeError:
-            specialmapdetectors = dict()
-
-        whitelistedmap = Deduplicate(whitelistedmap)
-        detectors = {
-            **{
-                m: MapDetectorImpled(
-                    specialmapdetectors[m]
-                    if m in specialmapdetectors
-                    else MapDetector(map=m, foo="ret(detectMapShape())")
-                )
-                for m in whitelistedmap
-            }
-        }
-        if len(blacklistedmap) != 0:
-            detectAllMaps = " and ".join(
-                [f"(not detectMapShape(mtcid={i}))" for i in range(len(blacklistedmap))]
-            )
-            detectors["blacklisted"] = MapDetectorImpled(
-                MapDetector(map=blacklistedmap, foo=f"ret({detectAllMaps})")
-            )
-        self.mapDetector = detectors
+        mapAcceptorParam: MapAcceptorParam = configModuleLike.mapAcceptorParam
+        self.mapDetector = MapAcceptorImpl(mapAcceptorParam)
         self.stateDetector = {
-            k: signdetector(**v) for k, v in stateDetectorInfo.items()
+            k: UnlocatedFullScreenImgMatcher(
+                path=signName2Path(v.path),
+                thresh=v.thresh,
+                mask=v.mask,
+                zoomRate=v.zoomRate,
+                screenPreproc=v.screenPreproc,
+            )
+            for k, v in stateDetectorInfo.items()
         }
 
 
@@ -414,33 +573,42 @@ def leaveButton():
     moveto([0, 0])
 
 
-class freshAMap(StoppableThread):
-    def __init__(self, pool: futures.ThreadPoolExecutor = None) -> None:
-        super().__init__(
-            strategy_error=StoppableSomewhat.StrategyError.print_error, pool=pool
-        )
+class freshAMap(MessagedThread):
+    @ExtendEnum(MessagedThread.MessageType)
+    class MessageType(aenum.Enum):
+        acceptMap = 1
 
-    @GSLogger.ExceptionLogged()
-    def foo(self):
-        """
-        successCond: bool(*foo)(Mat& screen), with return of if detected
-        cancelCond: same but return true if cancel detection
-        ret: true if successCond else false on cancelCond
-        """
+    class AFMAborted(BaseException): ...
 
-        def KeepDetecting(
-            successCond: typing.Callable[[np.ndarray], bool],
-            cancelCond: typing.Callable[[np.ndarray], bool] | None = None,
-            sleeptime=0.5,
-        ) -> bool:
-            while True:
-                scr = shot()
-                # respond cancel first
-                if cancelCond and cancelCond(scr):
-                    return False
-                if successCond(scr):
-                    return True
-                time.sleep(sleeptime)
+    @ExceptionLogged(logger=logger)
+    def run(self):
+        class KeepDetectingScreen:
+
+            class NextStepAction(enum.Enum):
+                finish = 0
+                continuee = 1
+                abort = 2
+
+            @staticmethod
+            def do(
+                successCond: typing.Callable[[np.ndarray], bool],
+                sleeptime=0.5,
+            ) -> bool:
+                """
+                successCond: bool(*foo)(Mat& screen), with return of if detected
+                cancelCond: same but return true if cancel detection
+                ret: true if successCond else false on cancelCond
+                """
+                while True:
+                    scr = shot()
+                    match successCond(scr):
+                        case KeepDetectingScreen.NextStepAction.finish:
+                            return True
+                        case KeepDetectingScreen.NextStepAction.continuee:
+                            pass
+                        case KeepDetectingScreen.NextStepAction.abort:
+                            return False
+                    time.sleep(sleeptime)
 
         # init
         aa = AfmAsset(autofreshmap_configmap)
@@ -457,12 +625,12 @@ class freshAMap(StoppableThread):
             return ss.shotbgr()
 
         while True:
-            GSLogger().logger.debug("try matching")
+            logger.debug("try matching")
 
             # detect loading map
             loadingscreen = None
 
-            GSLogger().logger.debug(str("detecting loading map"))
+            logger.debug(str("detecting loading map"))
 
             Rhythms.Notify.play()
 
@@ -476,25 +644,44 @@ class freshAMap(StoppableThread):
                 if loading map still undetected after enteredMatchButNotShowingMap_persistedTime, abandon this pass
                 """
                 assert stateDetector is not None
+                while not self.mq.empty():
+                    match self.mq.get().type:
+                        case freshAMap.MessageType.stop:
+                            # canceled
+                            # press asap
+                            scr = shot()
+                            if not any(
+                                [
+                                    stateDetector[d].detect(scr)
+                                    for d in [
+                                        StateSign.hanger,
+                                        StateSign.MissionCanceled,
+                                    ]
+                                ]
+                            ):
+                                # clear matching state
+                                Keyboard.KeyPress(win32con.VK_ESCAPE)
+                            Rhythms.Cancel.play()
+                            raise freshAMap.AFMAborted()
                 if stateDetector[StateSign.LoadingMap].detect(scr):
                     nonlocal loadingscreen
                     loadingscreen = scr
-                    return True
+                    return KeepDetectingScreen.NextStepAction.finish
+                if stateDetector[StateSign.WarthunderMark].detect(scr):
+                    if not embnsmPersistTimer.isRunning():
+                        embnsmPersistTimer.start()
+                    logger.debug(
+                        f"only WarthunderMark found, persisted {embnsmPersistTimer.time()}"
+                    )
+                else:
+                    embnsmPersistTimer.stop().clear()
                 if (
                     embnsmPersistTimer.time()
                     >= enteredMatchButNotShowingMap_persistedTime
                 ):
                     nonlocal enteredMatchButNotShowingMap
                     enteredMatchButNotShowingMap = True
-                    return True
-                if stateDetector[StateSign.WarthunderMark].detect(scr):
-                    if not embnsmPersistTimer.isRunning():
-                        embnsmPersistTimer.start()
-                    GSLogger().logger.debug(
-                        f"only WarthunderMark found, persisted {embnsmPersistTimer.time()}"
-                    )
-                else:
-                    embnsmPersistTimer.stop().clear()
+                    return KeepDetectingScreen.NextStepAction.finish
                 if any(
                     [
                         stateDetector[d].detect(scr)
@@ -506,97 +693,79 @@ class freshAMap(StoppableThread):
                     ]
                 ):
                     Keyboard.KeyPress(win32con.VK_RETURN)
-                    return False
-                return False
+                    time.sleep(DelayAfterClickEnter)
+                    return KeepDetectingScreen.NextStepAction.continuee
+                return KeepDetectingScreen.NextStepAction.continuee
 
-            if not KeepDetecting(
-                successCond=detectLoadingMap,
-                cancelCond=lambda src: self.timeToStop(),
-                sleeptime=1,
-            ):
-                # canceled
-                # press asap
-                scr = shot()
-                if not any(
-                    [
-                        stateDetector[d].detect(scr)
-                        for d in [
-                            StateSign.hanger,
-                            StateSign.MissionCanceled,
-                        ]
-                    ]
-                ):
-                    # clear matching state
-                    Keyboard.KeyPress(win32con.VK_ESCAPE)
-                Rhythms.Cancel.play()
-                return False
+            def timed_detectLoadingMap(src):
+                r = detectLoadingMap(src)
+                return r
+
+            KeepDetectingScreen.do(
+                successCond=timed_detectLoadingMap,
+                sleeptime=LoadingMapDetectionInterval,
+            )
 
             if enteredMatchButNotShowingMap:
                 Rhythms.BadNotify.asyncPlay()
-                GSLogger().logger.debug("enteredMatchButNotShowingMap")
+                logger.debug("enteredMatchButNotShowingMap")
             else:
                 Rhythms.Notify.asyncPlay()
-                GSLogger().logger.debug("loading map")
-                loadingscreen = cutmap(loadingscreen).astype(np.float32) / 255
+                logger.debug("loading map")
+                loadingscreen_u8 = cutmap(loadingscreen)
+                loadingscreen = loadingscreen_u8.astype(np.float32) / 255
                 if mapAutoCollection:
-                    dataCollector.save(loadingscreen * 255)
-
-                # determine if map desired
-                ret = False
-                loadingscreenProced = MapImgComparator.imagepreprocess(loadingscreen)
-                # name,detector
-
-                sortedMapDetectorKeys = list(mapDetector.keys())
-                sortedMapDetectorKeys.sort()
-                for n in sortedMapDetectorKeys:
-                    d = mapDetector.get(n)
-                    # done this by hand to get 2 times faster
-                    if d.detect(loadingscreen, loadingscreenProced):
-                        GSLogger().logger.debug(f"{n}")
-                        ret = True
-                        break
-
-                GSLogger().logger.debug(str(ret))
-                if ret:
-                    # enter game
+                    dataCollector.save(loadingscreen_u8)
+                if mapDetector.parallel_accept(loadingscreen):
                     Rhythms.Success.play()
-                    GSLogger().logger.debug("good map")
                     return True
 
             # detected banned map
             wifi.setOff()
             Rhythms.Notify.play()
-            GSLogger().logger.debug("bad map")
+            logger.debug("bad map")
 
-            # detect game canceled, which is not in loading map scence
+            # detect game canceled, which is if in hanger
+            gameCanceledPerfStat = perf_statistic(True)
+            shouldStopAfterGameCanceld = False
+
             def detectGameCanceled(scr):
+                while not self.mq.empty():
+                    match self.mq.get().type:
+                        case freshAMap.MessageType.stop:
+                            """
+                            task canceld, do the cleanning
+                            set on wifi after fully exit the game match
+                            """
+                            Rhythms.Cancel.play()
+                            nonlocal shouldStopAfterGameCanceld
+                            shouldStopAfterGameCanceld = True
+                            logger.debug("stop recieved")
+                        case freshAMap.MessageType.acceptMap:
+                            wifi.setOn()
+                            Rhythms.Success.play()
+                            logger.debug("accepted as good map")
+                            raise freshAMap.AFMAborted()
+                # sleep at least some time
+                if gameCanceledPerfStat.time() < minDelayAfterDisconnected:
+                    return KeepDetectingScreen.NextStepAction.continuee
                 assert stateDetector is not None
                 if not stateDetector[StateSign.WarthunderMark].detect(scr):
-                    return True
-                return False
+                    return KeepDetectingScreen.NextStepAction.finish
+                return KeepDetectingScreen.NextStepAction.continuee
 
-            # sleep at least some time
-            time.sleep(minDelayAfterDisconnected)
-            if not KeepDetecting(
+            KeepDetectingScreen.do(
                 successCond=detectGameCanceled,
-                cancelCond=lambda scr: self.timeToStop(),
                 sleeptime=2,
-            ):
-                """
-                task canceld, do the cleanning
-                set on wifi after fully exit the game match
-                """
-                Rhythms.Cancel.play()
-                KeepDetecting(
-                    successCond=detectGameCanceled,
-                    sleeptime=2,
-                )
+            )
+            if shouldStopAfterGameCanceld:
+                logger.debug("stopped afm")
                 wifi.setOn()
-                return False
+                raise freshAMap.AFMAborted()
 
             wifi.setOn()
             Rhythms.Notify.play()
-            GSLogger().logger.debug("canceled")
+            logger.debug("canceled")
             # for not enter game too soon after wifi on
             wifonitime = time.time()
             SleepUntil(lambda: time.time() - wifonitime > setonwifirecoverthresh, 1)

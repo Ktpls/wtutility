@@ -1,9 +1,11 @@
-import matplotlib as mpl
-from utilitypack.utility import *
+from shared.globalsys import *
+from utilitypack.util_wt import *
+from utilitypack.cold.util_solid import *
 from utilitypack.util_winkey import *
 from .wtdistmeaspy_config import *
 import scipy.interpolate
 
+logger = logging.getLogger(__name__)
 if ocrimpltype == "tes":
     from .wtdistmeaspy_ocrimpl import implTesseract as ocrimpl
 elif ocrimpltype == "cnn":
@@ -20,6 +22,43 @@ kernelyellowmark = (
 # screen
 w = 1920
 h = 1080
+
+
+@dataclasses.dataclass
+class SmallReportLogger:
+    path: str
+    enable: bool = True
+    logg: Logger = dataclasses.field(init=False)
+
+    def __post_init__(self):
+        if self.enable:
+            filePath = os.path.join(self.path, "log.log")
+            self.logg = Logger(filePath)
+        else:
+            self.logg = None
+
+    def __call__(self, msg=None, img: np.ndarray = None):
+        if self.enable:
+            if isinstance(msg, np.ndarray) and img is None:
+                # actually calling like: self(some image without msg)
+                img = msg
+                msg = None
+            if img is not None:
+                if img.dtype in (
+                    np.dtype("float32"),
+                    np.dtype("float64"),
+                    np.dtype("bool"),
+                ):
+                    img = (img * 255).astype(np.uint8)
+                savemat(
+                    img,
+                    name=make_filename_safe(
+                        f"[{datetime.now().strftime('%Y-%m-%d,%H,%M,%S,%f')}]{msg}"
+                    ),
+                    path=self.path,
+                )
+            else:
+                self.logg(msg)
 
 
 def kickOutWrongItemInUniformData(l, sqrErrReq):
@@ -105,57 +144,38 @@ class SolveMapResult:
 def SolveMap_BottomRightSmallMap(
     isrc, dbg: bool = False, dbglogpath: str = "", dontGetPlottingScale: bool = False
 ):
-    if dbg:
-
-        def dbglogsavestep(m, name="unnamed", method="savemat"):
-            nonlocal dbglogpath
-            exec("{}(m,path=dbglogpath,name=name)".format(method))
-
-        logg = Logger(os.path.join(dbglogpath, "log.log"))
-
-        def log(s):
-            logg(s)
-
-    else:
-
-        def dbglogsavestep(m, name=None, method="savemat"):
-            pass
-
-        logg = None
-
-        def log(s):
-            pass
+    logg = SmallReportLogger(dbglogpath, enable=dbg)
 
     mcolored = isrc
-    dbglogsavestep(mcolored)
+    logg(mcolored)
 
     mgray = cv.cvtColor(mcolored, cv.COLOR_BGR2GRAY)
-    dbglogsavestep(mgray)
+    logg(mgray)
 
     # find player
 
     mcolorply = cv.cvtColor(mcolored, cv.COLOR_BGR2HSV)
-    dbglogsavestep(mcolorply)
+    logg(mcolorply)
 
     mcolorply = cv.inRange(
         mcolorply, hsv2opencv8bithsv([25, 15, 55]), hsv2opencv8bithsv([65, 60, 256])
     )
-    dbglogsavestep(mcolorply)
+    logg(mcolorply)
 
     mply = cv.adaptiveThreshold(
         mgray, 1, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY, 11, -110
     )
-    dbglogsavestep(255 * mply)
+    logg(255 * mply)
 
     mply = mcolorply * mply
-    dbglogsavestep(mply)
+    logg(mply)
 
     def playerfinder_gaussiandensity_method(m):
         b = cv.GaussianBlur(m, [5, 5], None)
-        dbglogsavestep(b)
+        logg(b)
 
         mply = (m * (b > 255 * 7 / 25)).astype("int")
-        dbglogsavestep(mply)
+        logg(mply)
 
         X = np.arange(mply.shape[1])
         Y = np.arange(mply.shape[0])
@@ -168,7 +188,7 @@ def SolveMap_BottomRightSmallMap(
         playererr = (
             ((X - playerpos[0]) ** 2 + (Y - playerpos[1]) ** 2) * mply
         ).sum() / mplysum
-        log("p=(%3d,%3d),pe=%5.3f" % (playerpos[0], playerpos[1], playererr))
+        logg("p=(%3d,%3d),pe=%5.3f" % (playerpos[0], playerpos[1], playererr))
         return True, playerpos, playererr
 
     afterprocessresult = playerfinder_gaussiandensity_method(mply)
@@ -188,7 +208,7 @@ def SolveMap_BottomRightSmallMap(
 
     # find yellow mark
     mcolorym = cv.cvtColor(mcolored, cv.COLOR_BGR2HSV)
-    dbglogsavestep(mcolorym)
+    logg(mcolorym)
 
     mym = (
         cv.inRange(
@@ -198,15 +218,15 @@ def SolveMap_BottomRightSmallMap(
         ).astype(np.float32)
         / 255
     )
-    dbglogsavestep(mym * 255)
+    logg(mym)
 
     mym = cv.filter2D(mym * 2 - 1, -1, kernelyellowmark * 2 - 1) / np.prod(
         kernelyellowmark.shape
     )
-    dbglogsavestep(mym, method="savematn")
+    logg(CvNormalize_Copy(mym, 0, 255, cv.NORM_MINMAX))
     ympos = [mym.max(0).argmax(), mym.max(1).argmax()]
     ymerr = mym[ympos[1], ympos[0]]  # not real err. greater is better
-    log("y=(%3d,%3d),ye=%5.3f" % (ympos[0], ympos[1], ymerr))
+    logg("y=(%3d,%3d),ye=%5.3f" % (ympos[0], ympos[1], ymerr))
 
     if ymerr < ymerrreq:
         # should not use last ym
@@ -218,13 +238,13 @@ def SolveMap_BottomRightSmallMap(
 
     # find grid
     mgrd = 255 - mgray
-    dbglogsavestep(mgrd)
+    logg(mgrd)
 
     mgrd = cv.adaptiveThreshold(
         mgrd, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY, 5, -2
     )
     # mgrd=(mgrd-regionave(mgrd,[5,5])>2).astype(np.uint8)*255
-    dbglogsavestep(mgrd)
+    logg(mgrd)
 
     gridlinekernellength = 201
     onepixline = np.ones([gridlinekernellength])
@@ -234,14 +254,14 @@ def SolveMap_BottomRightSmallMap(
     kernelrow = kernelrow / gridlinekernellength
 
     mrow = cv.filter2D(mgrd, -1, kernelrow)
-    dbglogsavestep(mrow)
+    logg(mrow)
     drow = mrow.mean(axis=1) / 255
 
     mcol = cv.filter2D(mgrd, -1, kernelrow.T)
-    dbglogsavestep(mcol)
+    logg(mcol)
     dcol = mcol.mean(axis=0) / 255
 
-    dbglogsavestep(
+    logg(
         cv.threshold(
             mcol.astype("float") + mrow.astype("float"), 255, 255, cv.THRESH_TRUNC
         )[1]
@@ -259,12 +279,12 @@ def SolveMap_BottomRightSmallMap(
         [distribution2interval(dcol), distribution2interval(drow)]
     )
 
-    log("all intervals\n%s" % ("\n".join(["%4d" % i for i in interval])))
+    logg("all intervals\n%s" % ("\n".join(["%4d" % i for i in interval])))
 
     MIN_LINE_INTERVAL = 20
     # filter intervals
     interval = [i for i in interval if i > MIN_LINE_INTERVAL]
-    log("degened intervals\n%s" % ("\n".join(["%4d" % i for i in interval])))
+    logg("degened intervals\n%s" % ("\n".join(["%4d" % i for i in interval])))
 
     interval = np.array(interval)
     intervaltotalnum = len(interval)
@@ -276,18 +296,18 @@ def SolveMap_BottomRightSmallMap(
         gridstate = SMException(SMException.SolveMapResultType.GD_BAD_INTE)
     else:
         interval, err = kickoutresult
-        log(
+        logg(
             "grid interval samples used %d out of %d, err=%5f\n"
             % (len(interval), intervaltotalnum, err)
         )
 
-        log("used intervals\n%s" % ("\n".join(["%4d" % i for i in interval])))
+        logg("used intervals\n%s" % ("\n".join(["%4d" % i for i in interval])))
 
         gridave = interval.mean()
         griderr = interval.var()
         gridstate = SMException(SMException.SolveMapResultType.NO_ERR)
 
-    log("g=%3f,ge=%5f.3f" % (gridave, griderr))
+    logg("g=%3f,ge=%5f.3f" % (gridave, griderr))
 
     # find plotting scale
     if dontGetPlottingScale:
@@ -307,7 +327,7 @@ def SolveMap_BottomRightSmallMap(
         # but 2.5x interval is quite enough
         base = -3 - 1 + plottingscalePosOffset
         mps = np.copy(mcolored[base - 14 : base, -psfindrange:, :])
-        dbglogsavestep(mps)
+        logg(mps)
         # consider cut map in the last step, for using as more region info in detection as possible
 
         # filter absolute color
@@ -315,7 +335,7 @@ def SolveMap_BottomRightSmallMap(
         darkgraypoints = cv.inRange(
             mpshsv, hsv2opencv8bithsv([0, 0, 0]), hsv2opencv8bithsv([360, 56, 40])
         )
-        dbglogsavestep(darkgraypoints)
+        logg(darkgraypoints)
 
         # filter adaptive value(lightness)
         mpsgray = mpshsv[:, :, 2]
@@ -326,20 +346,20 @@ def SolveMap_BottomRightSmallMap(
             255,
             cv.THRESH_BINARY_INV,
         )[1]
-        dbglogsavestep(relblack)
+        logg(relblack)
 
         # be both really black and relatively black
         black = np.logical_and(darkgraypoints, relblack).astype("float")
         # black=np.logical_and(black,relinsat).astype('float')*255
-        dbglogsavestep(black * 255)
+        logg(black)
 
         charw, charh = 10, 20
 
         # padding for ease of recongnization by tesseract, at least in the past
         # but our cnn using data collected from tesseract daily use uses the standard 20x10 char pic
         black = cv.copyMakeBorder(black, 3, 3, 3, 3, cv.BORDER_CONSTANT, value=0)
-        dbglogsavestep(black * 255)
-        plottingscale = ocrimpl.ocr(black, dbglogsavestep, log)
+        logg(black)
+        plottingscale = ocrimpl.ocr(black, logg)
         if (
             plottingscale > plottingscalerequpper
             or plottingscale < plottingscalereqlower
@@ -379,38 +399,48 @@ uimask[uimask <= 0.5] = 0
 
 
 def SetLineKernel():
-    kernelLength = 17
-    kernelHalfWidth = 3
-    lineHalfWidth = 1.5  # could be float, cuz its soft kernel
-    alongWidth = np.linspace(-kernelHalfWidth, kernelHalfWidth, kernelHalfWidth * 2 + 1)
-    kerValAlongWidth = np.exp(-((alongWidth / lineHalfWidth) ** 2))
-    # transfer to m2 to 1 now
-    Transfer0To1ToM1To1 = scipy.interpolate.interp1d(
-        [0, 1 / np.e, 1], [-1, 0, 1], assume_sorted=True
+    alongWidth = np.linspace(
+        -LineDetectorKernelHalfWidth,
+        LineDetectorKernelHalfWidth,
+        LineDetectorKernelHalfWidth * 2 + 1,
     )
-    kerValAlongWidth = Transfer0To1ToM1To1(kerValAlongWidth)
+
+    # the initial shape, which requires magnitude adjustment for positive and negative parts perspectively
+    kerValAlongWidth = np.clip(
+        1 - np.abs(alongWidth / LineDetectorLineHalfWidth), -1, 1
+    )
+    # do experiment to get pos and neg surface
+    posPart = np.sum(np.where(kerValAlongWidth >= 0, 1, 0) * kerValAlongWidth)
+    negPart = np.sum(np.where(kerValAlongWidth < 0, 1, 0) * kerValAlongWidth)
+
+    kerValAlongWidth = scipy.interpolate.interp1d(
+        [-1, 0, 1], [3 / negPart, 0, 1 / posPart], assume_sorted=True
+    )(kerValAlongWidth)
+
+    # stack the kernel along length direction
     # vertical now
-    return (
+    kerValAlongWidth = (
         np.repeat(
             kerValAlongWidth.reshape((1,) + kerValAlongWidth.shape),
-            kernelLength,
+            LineDetectorKernelLength,
             axis=0,
         )
-        / kernelLength
+        / LineDetectorKernelLength
     )
+    return kerValAlongWidth
 
 
 LineKernel = SetLineKernel()
 
 
-def SnipScencePreProcess(m, dbg, dbglogsavestep, log):
+def DetectHorAndVerLine(m, logg):
     # Load input image
     input_image = cv.resize(
         m,
         (np.flip(m.shape[0:2]) * caliTableDetectionZoomRate).astype(np.int32),
         interpolation=cv.INTER_NEAREST,
     )
-    dbglogsavestep(input_image)
+    logg("input_image", input_image)
 
     # Convert input image to HSV color space
     hsv_image = cv.cvtColor(input_image, cv.COLOR_BGR2HSV).astype(np.float32)
@@ -427,18 +457,18 @@ def SnipScencePreProcess(m, dbg, dbglogsavestep, log):
     lower_red = hsv2opencv8bithsv((0, 35, 60))
     upper_red = hsv2opencv8bithsv((2 * huerange, 100, 100))
     redpart = cv.inRange(hsv_image, lower_red, upper_red) / 255
-    dbglogsavestep(redpart * 255)
+    logg("redpart", redpart)
     #  apply ui mask here
     redpart = redpart * uimask
-    dbglogsavestep(redpart * 255)
+    logg("ui masked", redpart)
 
     LineFilteredVer = cv.filter2D(redpart, -1, LineKernel) > lineFilterThresh
-    dbglogsavestep(LineFilteredVer * 255)
+    logg("LineFilteredVer", LineFilteredVer)
     LineFilteredHor = cv.filter2D(redpart, -1, LineKernel.T) > lineFilterThresh
-    dbglogsavestep(LineFilteredHor * 255)
+    logg("LineFilteredHor", LineFilteredHor)
 
     # do it again to eliminate noise from each other
-    LineFilteredVer2 = (
+    LineFilteredVer_InterinferenceRm = (
         cv.filter2D(
             np.logical_and(redpart, np.logical_not(LineFilteredHor)).astype(np.float32),
             -1,
@@ -446,8 +476,8 @@ def SnipScencePreProcess(m, dbg, dbglogsavestep, log):
         )
         > lineFilterThresh
     )
-    dbglogsavestep(LineFilteredVer2 * 255)
-    LineFilteredHor2 = (
+    logg("LineFilteredVer_InterinferenceRm", LineFilteredVer_InterinferenceRm)
+    LineFilteredHor_InterinferenceRm = (
         cv.filter2D(
             np.logical_and(redpart, np.logical_not(LineFilteredVer)).astype(np.float32),
             -1,
@@ -455,22 +485,22 @@ def SnipScencePreProcess(m, dbg, dbglogsavestep, log):
         )
         > lineFilterThresh
     )
-    dbglogsavestep(LineFilteredHor2 * 255)
-    LineFiltered = np.logical_or(LineFilteredHor2, LineFilteredVer2)
-    redpart = np.logical_and(LineFiltered, redpart > 0.5).astype(np.float32)
-    dbglogsavestep(LineFiltered * 255)
-    dbglogsavestep(redpart * 255)
-    return redpart
+    logg("LineFilteredHor_InterinferenceRm", LineFilteredHor_InterinferenceRm)
+    LineFilteredVer, LineFilteredHor = (
+        LineFilteredVer_InterinferenceRm,
+        LineFilteredHor_InterinferenceRm,
+    )
+    return LineFilteredVer, LineFilteredHor
 
 
 def AdjustByZoomRate(degenWindow):
     return int(np.round(degenWindow * caliTableDetectionZoomRate))
 
 
-def GetCrosshair(red_mask):
+def GetCrosshair(LineFilteredVer, LineFilteredHor):
     # use distribution to find crosshair
-    distOnX = red_mask.sum(axis=0)
-    distOnY = red_mask.sum(axis=1)
+    distOnX = LineFilteredVer.sum(axis=0)
+    distOnY = LineFilteredHor.sum(axis=1)
     crosshair = [np.argmax(distOnY), np.argmax(distOnX)]
     crosshairSafeThresh = AdjustByZoomRate(300)
     if (
@@ -525,31 +555,33 @@ def findGridAroundLine(red_mask, pos, axis, gridSearchWidth):
     return line, gridSearchRange  # range just for rebuilding
 
 
-def getMilInterval(red_mask, crosshair, gridSearchWidth, log):
+def getMilInterval(red_mask, crosshair, gridSearchWidth, logg):
     gridlineHor, rangeHor = findGridAroundLine(
         red_mask, crosshair[0], 0, gridSearchWidth
     )
     gridlineHorPos = np.where(gridlineHor)[0]
     gridlineHorInterval = (arrayshift(gridlineHorPos, -1) - gridlineHorPos)[:-1]
-    log("gridlineHorInterval")
-    log(np.ndarray.__repr__(gridlineHorInterval))
+    logg("gridlineHorInterval")
+    logg(np.ndarray.__repr__(gridlineHorInterval))
 
     gridlineHorInterval = np.array(
         [i for i in gridlineHorInterval if i > milGridIntervalMin]
     )
-    log("gridlineHorInterval, filtered")
-    log(np.ndarray.__repr__(gridlineHorInterval))
-    kickResult = kickOutWrongItemInUniformData(gridlineHorInterval, milDataErrorReq)
+    logg("gridlineHorInterval, filtered")
+    logg(np.ndarray.__repr__(gridlineHorInterval))
+    kickResult = kickOutWrongItemInUniformData(
+        gridlineHorInterval, milDataErrorReq
+    )  # uniform kicking method here with the line compensation method of calibration table lines, cuz they are facing the same problem that wants line positions but there could be interference that may be detected as false positive split, that breaks one section into several sections, or false negative split, that merges several sections into one section
     if type(kickResult) is bool and not kickResult:
         # not too bad, just more time on calibrating
-        log(
+        logg(
             "warning, gridlineHorInterval may be too bad to pass milDataErrorReq, check go it"
         )
         raise BadCaliException("BadCaliTableException")
     else:
         gridlineHorInterval, _ = kickResult
-        log("gridlineHorInterval, kicked out")
-        log(np.ndarray.__repr__(gridlineHorInterval))
+        logg("gridlineHorInterval, kicked out")
+        logg(np.ndarray.__repr__(gridlineHorInterval))
 
     # that should be evenly distributed
     mil = gridlineHorInterval.mean()
@@ -564,23 +596,70 @@ class BadCaliException(Exception):
         super().__init__(*args)
 
 
-def getNowCalibration(m, targetcali, dbg, dbglogsavestep, log):
-    red_mask = SnipScencePreProcess(m, dbg, dbglogsavestep, log)
+def RegionAve1D(interval, windowHalfWidth, dontCountPointItself=True):
+    regionAveKernel = np.ones(windowHalfWidth * 2 + 1)
+    if dontCountPointItself:
+        regionAveKernel[windowHalfWidth] = 0
+    regionNeiborNum = np.correlate(np.ones_like(interval), regionAveKernel, "same")
+    regionAve = np.correlate(interval, regionAveKernel, "same") / regionNeiborNum
+    return regionAve
 
-    crosshair = GetCrosshair(red_mask)
+
+def CompensateCalibrationTableMissedLine(tableLines):
+    interval = np.diff(tableLines)
+    """
+    对于interval，
+    使用np的卷积函数，计算出一个数据周围的数据的平均值
+        这里，使用卷积核ones(CompensateCalibrationTableMissedLine_IntervalEstimationRange)
+        先和ones_like(interval)卷积，padding=0，得出周围数据点数量
+        再和interval卷积，padding=0，结果再除以周围数据点数量，得到周围数据的平均值
+    当interval某处的值大于此处周围平均值*1.75倍，将此处的值平分为两个interval
+    """
+
+    regionAve = RegionAve1D(
+        interval,
+        CompensateCalibrationTableMissedLine_IntervalEstimationRangeHalfWidth,
+        True,
+    )
+    ret = list()
+    for i in range(len(interval)):
+        if interval[i] > regionAve[i] * 1.75:
+            ret.extend([interval[i] / 2] * 2)
+        else:
+            ret.append(interval[i])
+    interval = np.array(ret)
+
+    # rebuild tableLines from interval
+    tableLine0Pos = tableLines[0]
+    newTableLines = tableLine0Pos + np.concatenate([[0], np.cumsum(interval)])
+    return newTableLines
+
+
+def getNowCalibration(m, targetcali, logg: SmallReportLogger):
+    LineFilteredVer, LineFilteredHor = DetectHorAndVerLine(m, logg)
+
+    crosshair = GetCrosshair(LineFilteredVer, LineFilteredHor)
+    crosshairY, crosshairX = crosshair
     # get calibration table
     gridSearchWidth = AdjustByZoomRate(gridSearchWidth_unzoom)
+
     gridlineVer, rangeVer = findGridAroundLine(
-        red_mask, crosshair[1], 1, gridSearchWidth
+        LineFilteredHor, crosshairX, 1, gridSearchWidth
     )
     gridlineVerPos = np.where(gridlineVer)[0]
-    log("gridlineVerPos")
-    log(np.ndarray.__repr__(gridlineVerPos))
+    logg("gridlineVerPos")
+    logg(np.ndarray.__repr__(gridlineVerPos))
+
     if len(gridlineVerPos) == 0:
         # so we are in snip scence, but no cali table found, maybe blocked by gui due to scope shaking
-        log("bad gridlineVerPos")
+        logg("bad gridlineVerPos")
         raise BadCaliException()
+
+    gridlineVerPos = CompensateCalibrationTableMissedLine(gridlineVerPos)
     targetDistance = np.arange(len(gridlineVerPos)) * 200
+    logg("gridlineVerPos, compensated")
+    logg(np.ndarray.__repr__(gridlineVerPos))
+
     f = scipy.interpolate.interp1d(
         targetDistance,
         gridlineVerPos,
@@ -589,25 +668,25 @@ def getNowCalibration(m, targetcali, dbg, dbglogsavestep, log):
         assume_sorted=True,
     )
     targetpos = f(targetcali)
-    posnow = crosshair[0]
-    log(f"targetpos{targetpos}, posnow{posnow}")
+    posnow = crosshairY
+    logg(f"targetpos{targetpos}, posnow{posnow}")
 
     # get mil interval
     gridlineHor, rangeHor, mil = getMilInterval(
-        red_mask, crosshair, gridSearchWidth, log
+        LineFilteredVer, crosshair, gridSearchWidth, logg
     )
 
-    if dbg:
-        rebuildMap = np.zeros_like(red_mask)
+    if logg.enable:
+        rebuildMap = np.zeros_like(LineFilteredVer)
         rebuildMap[crosshair[0], :] = 1
         rebuildMap[:, crosshair[1]] = 1
 
         # calibration grid
-        rebuildMap[gridlineVer, rangeVer[0] : rangeVer[1]] = 1
+        rebuildMap[gridlineVerPos.astype(np.int32), rangeVer[0] : rangeVer[1]] = 1
 
         # mil
         rebuildMap[rangeHor[0] : rangeHor[1], gridlineHor] = 1
-        dbglogsavestep(rebuildMap * 255)
+        logg("rebuildMap", rebuildMap)
 
     ret = np.array((targetpos, posnow, mil))
     ret /= caliTableDetectionZoomRate
@@ -619,11 +698,7 @@ def switchNightMode():
 
 
 def adjustCaliberation(pidoutput):
-    keycode2press = (
-        win32con.VK_PRIOR
-        if pidoutput > 0
-        else win32con.VK_NEXT
-    )
+    keycode2press = win32con.VK_PRIOR if pidoutput > 0 else win32con.VK_NEXT
 
     control = np.abs(pidoutput)
     if control < nonlinearCaliStart:
@@ -640,65 +715,48 @@ def adjustCaliberation(pidoutput):
 
 
 class LoadCalibrationOperator(StoppableThread):
-    def foo(self, targetcali, dbglogpath=None):
+    @ExceptionLogged(logger=logger)
+    def foo(self, targetcali):
         pid = PIDController(caliP, 0, caliD)
         ss = screenshoter()
-        if caliDbg:
-            if dbglogpath is None:
-                # same as in solve
-                dbglogpath = wtdmplogpath.format(
-                    time.strftime("%Y-%m-%d-%H-%M-%S", time.localtime()), "GetCali"
-                )
 
-            def dbglogsavestep(m, name="unnamed", method="savemat"):
-                nonlocal dbglogpath
-                exec("{}(m,path=dbglogpath,name=name)".format(method))
+        logg = SmallReportLogger(
+            wtdmplogpath.format(
+                time.strftime("%Y-%m-%d-%H-%M-%S", time.localtime()), "GetCali"
+            ),
+            enable=caliDbg,
+        )
 
-            logg = Logger(os.path.join(dbglogpath, "log.log"))
-
-            def log(s):
-                logg(s)
-
-        else:
-
-            def dbglogsavestep(m, name=None, method="savemat"):
-                pass
-
-            logg = None
-
-            def log(s):
-                pass
-
+        iterNum = 0
         while True:
             if self.stopsignal:
                 # forced stop
-                log(self.result)
+                logg(self.result)
                 return
-
+            logg(f"iter {iterNum}")
             try:
                 # cali err in pixel
-                caliresult = getNowCalibration(
-                    ss.shotbgr(), targetcali, caliDbg, dbglogsavestep, log
-                )
+                caliresult = getNowCalibration(ss.shotbgr(), targetcali, logg)
             except BadCaliException:
                 self.result = "BadCaliException"
                 self.stopped = True
-                log(self.result)
+                logg(self.result)
                 return
 
             targetpix, nowpix, mil = caliresult
-            log(f"targetpix{targetpix}, nowpix{nowpix}, mil{mil}")
+            logg(f"targetpix{targetpix}, nowpix{nowpix}, mil{mil}")
             # print(targetpix,nowpix)
             if np.abs(targetpix - nowpix) <= autoCaliErr:
                 self.result = "Great"
                 self.stopped = True
-                log(self.result)
+                logg(self.result)
                 return
             control = pid.update(targetpix - nowpix) * caliControlMul / mil
-            log(f"control {control}")
+            logg(f"control {control}")
             # get the real control, but without direction
             control = adjustCaliberation(control)
             time.sleep(delayEveryCali)
+            iterNum += 1
 
 
 @dataclasses.dataclass
@@ -909,9 +967,12 @@ class wtdistmeaspy:
             return "OK, ps=%d" % self.lastDistMeasResultStaged.plottingscale
 
         # try 8111
-        ret = Port8111Cache().get(Port8111.QueryType.map_info)
-        if ret is not None and ret.valid:
-            return SetPs(ret.grid_steps[0])
+        try:
+            ret = Port8111Cache().get(Port8111.QueryType.map_info)
+            if ret is not None and ret.expectValid().valid:
+                return SetPs(ret.grid_steps[0])
+        except Port8111.FetchFailure:
+            ...
 
         # try solve map
         # ret = SolveMap_BottomRightSmallMap(

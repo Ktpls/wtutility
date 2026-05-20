@@ -1,40 +1,20 @@
 import enum
+import dataclasses
 import utilitypack.util_winkey as winkey
 from shared.globalsys import HotKeyConfig
 
 
-class GameMode(enum.Enum):
-    arb = 0
-    garb = 1
-    grb = 2
-
-
-gm = GameMode.arb
-
-
-def getByMode(d: dict):
-    return d.get(gm, None)
-
-
-usingwtdistmeaspy = getByMode(
-    {GameMode.arb: False, GameMode.garb: False, GameMode.grb: True}
-)
-usingtelescope = getByMode(
-    {GameMode.arb: False, GameMode.garb: True, GameMode.grb: True}
-)
-#usingtelescope=False
-usingkeyshortcut = True
-usingeagleeye = False
-usingglock = False
-usingengineman = True
-
-throwErrorInBus = False
-throwErrorInHotkey = False
-
-aiofps = 10
-
-
-class AioHotKeyConfig(HotKeyConfig):
+class AioConfigBase(HotKeyConfig):
+    usingwtdistmeaspy = False
+    usingtelescope = False
+    usingkeyshortcut = True
+    usingeagleeye = False
+    usingglock = True
+    usingengineman = True
+    throwErrorInBus = False
+    throwErrorInHotkey = False
+    aiofps = 20
+    hudFps = 10
     HotKey_PlottingScaleLock = [ord("L"), winkey.win32conComp.VK_OEM_3]
     HotKey_DistMeasCali = winkey.win32conComp.VK_OEM_3
     HotKey_StartCali = [
@@ -47,7 +27,11 @@ class AioHotKeyConfig(HotKeyConfig):
         winkey.win32conComp.VK_MENU,
         winkey.win32conComp.VK_OEM_3,
     ]
-    HotKey_FreshPlottingScale = [winkey.win32conComp.VK_RSHIFT, ord("L"), winkey.win32conComp.VK_OEM_3]
+    HotKey_FreshPlottingScale = [
+        winkey.win32conComp.VK_RSHIFT,
+        ord("L"),
+        winkey.win32conComp.VK_OEM_3,
+    ]
     HotKey_SwitchTelescope = winkey.win32conComp.VK_F12
     HotKey_SwitchTelescopeMti = [
         winkey.win32conComp.VK_RCONTROL,
@@ -61,7 +45,7 @@ class AioHotKeyConfig(HotKeyConfig):
     HotKey_MoveMouse_AssistKey = winkey.win32conComp.VK_CONTROL
     HotKey_HoldCAndTell = winkey.win32conComp.VK_F11
     HotKey_LaunchSeries = [winkey.win32conComp.VK_RCONTROL, ord("K"), ord("O")]
-    HotKey_RefreshWifi = [
+    HotKey_SwitchWifi = [
         winkey.win32conComp.VK_RCONTROL,
         winkey.win32conComp.VK_RSHIFT,
         ord("K"),
@@ -79,3 +63,21 @@ class AioHotKeyConfig(HotKeyConfig):
         winkey.win32conComp.VK_SHIFT,
         winkey.win32conComp.VK_F12,
     ]
+
+
+class AioConfigArb(AioConfigBase): ...
+
+
+class AioConfigGarb(AioConfigBase):
+    usingtelescope = True
+    usingglock = False
+
+
+class AioConfigGrb(AioConfigBase):
+    usingwtdistmeaspy = True
+    usingtelescope = True
+    usingglock = False
+
+
+AioConfig = AioConfigArb
+print(f'Using aio config {AioConfig.__name__}')

@@ -1,0 +1,11 @@
+from .map_config_header import *
+
+mapAcceptorParam = MapAcceptorParam(
+    whitelistedmap=[
+        r"air\[Operation]RockyCanyon",
+        r"air\[Operation]Afghanistan",
+        #r"air\[Operation]GolanHeights(AirSpawns)",
+        r"air\[Operation]Vietnam",
+        r"air\[Operation]Spain",
+    ]
+)
