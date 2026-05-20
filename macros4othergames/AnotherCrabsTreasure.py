@@ -19,7 +19,7 @@ def main():
     hotkeySwitch = Switch(
         onSetOn=lambda: app.bulletin.putup(BulletinBoard.Poster("hkmEnabled")),
         onSetOff=lambda: app.bulletin.putup(BulletinBoard.Poster("hkmDisabled")),
-        initial=True,
+        value=True,
     )
 
     @EasyWrapper
@@ -40,7 +40,7 @@ def main():
         for i in range(3):
             time.sleep(0.1)
         Keyboard.KeyDown(ord("W"))
-        Keyboard.KeyDown(win32con.VK_SHIFT)
+        #Keyboard.KeyDown(win32con.VK_SHIFT)
         app.bulletin.putup(BulletinBoard.Poster("wHolding", 1))
         print("1")
 
