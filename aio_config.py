@@ -9,8 +9,8 @@ class AioConfigBase(HotKeyConfig):
     usingtelescope = False
     usingkeyshortcut = True
     usingeagleeye = False
-    usingglock = True
-    usingengineman = True
+    usingglock = False
+    usingengineman = False
     throwErrorInBus = False
     throwErrorInHotkey = False
     aiofps = 20
@@ -65,12 +65,15 @@ class AioConfigBase(HotKeyConfig):
     ]
 
 
-class AioConfigArb(AioConfigBase): ...
+class AioConfigArb(AioConfigBase):
+    usingglock = True
+    usingengineman = True
 
 
 class AioConfigGarb(AioConfigBase):
     usingtelescope = True
     usingglock = False
+    usingengineman = True
 
 
 class AioConfigGrb(AioConfigBase):
@@ -80,4 +83,4 @@ class AioConfigGrb(AioConfigBase):
 
 
 AioConfig = AioConfigArb
-print(f'Using aio config {AioConfig.__name__}')
+print(f"Using aio config {AioConfig.__name__}")

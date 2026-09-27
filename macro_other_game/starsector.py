@@ -2,7 +2,7 @@ from macroutility import *
 import win32clipboard
 
 app = MacroApp(fps=2)
-app.BasicHotkey()
+app.bind_control_key()
 
 
 def Input(c: str):

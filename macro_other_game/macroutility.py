@@ -175,8 +175,24 @@ class MacroApp(BulletinApp):
             mouse.down(0)
             app.bulletin.putup(BulletinBoard.Poster("leftHolding", 1))
 
-    def BasicHotkey(app):
+    def bind_control_key(app):
+        @app.Hotkey(
+            "Reboot", [win32con.VK_RCONTROL, win32con.VK_RSHIFT, win32con.VK_F12]
+        )
+        @app.WithHotkeySwitch()
+        def rebootfoo():
+            app.hud.stop()
+            bootAsAdmin(__file__)
+            Rhythms.Reboot.play()
+            sys.exit()
 
+        @app.Hotkey(
+            "HKDisable", [win32con.VK_RCONTROL, win32con.VK_RSHIFT, win32con.VK_F11]
+        )
+        def taskSwitch():
+            app.hotkeySwitch.switch()
+
+    def bind_mouse_accurate_adjust_key(app):
         for key, dire, name in [
             [
                 win32con.VK_UP,
@@ -206,22 +222,6 @@ class MacroApp(BulletinApp):
                     functools.partial(keyshortcut.move_mouse, dire)
                 ),
             )
-
-        @app.Hotkey(
-            "Reboot", [win32con.VK_RCONTROL, win32con.VK_RSHIFT, win32con.VK_F12]
-        )
-        @app.WithHotkeySwitch()
-        def rebootfoo():
-            app.hud.stop()
-            bootAsAdmin(__file__)
-            Rhythms.Reboot.play()
-            sys.exit()
-
-        @app.Hotkey(
-            "HKDisable", [win32con.VK_RCONTROL, win32con.VK_RSHIFT, win32con.VK_F11]
-        )
-        def taskSwitch():
-            app.hotkeySwitch.switch()
 
     @EasyWrapper
     def WithHotkeySwitch(f, app: "MacroApp"):

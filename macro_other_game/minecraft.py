@@ -3,7 +3,7 @@ from macroutility import *
 
 app = MacroApp(fps=2)
 
-app.BasicHotkey()
+app.bind_control_key()
 app.bind_hold_mouse_left()
 app.bhhk.bind_cleanning()
 app.bhhk.bind("W", ord("W"))
