@@ -389,13 +389,13 @@ class Port8111:
 
         def getPath(self):
             if self == self.indicator:
-                return "indicators"
+                return "/indicators"
             elif self == self.map_info:
-                return "map_info.json"
+                return "/map_info.json"
             elif self == self.state:
-                return "state"
+                return "/state"
             elif self == self.hudmsg:
-                return "hudmsg"
+                return "/hudmsg"
             Port8111.QueryType._throwEnumNotFound()
             return ""
 
@@ -425,7 +425,7 @@ class Port8111:
         queryType: "Port8111.QueryType", param=None, timeout=None, url=None
     ):
         try:
-            url = "http://127.0.0.1:8111/" or url
+            url = url or "http://127.0.0.1:8111"
             response = requests.get(
                 url + queryType.getPath(),
                 params=param,
