@@ -91,3 +91,6 @@ class WtUtilityModule:
             WtUtilityModule.__modules__ = list()
         WtUtilityModule.__modules__.append(module)
         return module
+
+import uts.util_wt
+uts.util_wt.Port8111Cache(url8111=url8111)

@@ -7,3 +7,4 @@ bulletinLogFormat = "%(message)s"
 loggingLevel = logging.DEBUG
 logFilePath = "asset/log/"
 lowPriorityTaskPeriod = 0.1
+url8111="http://127.0.0.1:9222"

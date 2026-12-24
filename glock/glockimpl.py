@@ -1,6 +1,6 @@
 from utilitypack.util_solid import StoppableThread
 from utilitypack.cold.util_solid import StoppableProcess
-from utilitypack.util_wt import *
+from uts.util_wt import *
 from utilitypack.util_winkey import *
 from .glock_config import *
 from shared.globalsys import *

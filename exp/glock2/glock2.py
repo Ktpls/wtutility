@@ -1,6 +1,6 @@
 from utilitypack.util_app import *
 from utilitypack.util_winkey import *
-from utilitypack.util_wt import *
+from uts.util_wt import *
 
 k_exit = HotkeyManager.Key(win32conComp.VK_F12)
 k_glock = HotkeyManager.Key(win32conComp.VK_OEM_3)

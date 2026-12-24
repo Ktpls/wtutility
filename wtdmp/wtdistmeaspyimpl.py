@@ -1,5 +1,5 @@
 from shared.globalsys import *
-from utilitypack.util_wt import *
+from uts.util_wt import *
 from utilitypack.cold.util_solid import *
 from utilitypack.util_winkey import *
 from .wtdistmeaspy_config import *

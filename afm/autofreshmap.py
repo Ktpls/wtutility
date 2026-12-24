@@ -2,7 +2,7 @@ import sys
 import os
 from utilitypack.util_windows import *
 from utilitypack.util_winkey import *
-from utilitypack.util_wt import *
+from uts.util_wt import *
 
 sys.path.append(".")
 from os import system
